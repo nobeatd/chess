@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>처음 배우는 체스</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="말의 움직임부터 첫 대국까지, 만화풍 3D 말과 함께 배우는 체스 학습 앱">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#17665f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="체스"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" type="image/png" href="icon/192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" as="image" href="art/open-w.jpg" media="(min-aspect-ratio:3/2)"><link rel="preload" as="image" href="art/open-l.jpg" media="(min-aspect-ratio:1/1) and (max-aspect-ratio:1499/1000)"><link rel="preload" as="image" href="art/open-p.jpg" media="(max-aspect-ratio:999/1000)"><link rel="prefetch" as="image" href="art/village.jpg"><link rel="prefetch" as="image" href="art/map.jpg"><link rel="modulepreload" href="vendor/three.core.min.js"><link rel="modulepreload" href="vendor/three.module.min.js"></head><body data-scene="plain">
+<section id="open" aria-label="오프닝 화면"><div class="art" role="img" aria-label="CHESS. 나무 칼을 든 킹과 막대 사탕을 든 퀸이 웃으며 뛰어오릅니다."></div><button id="start" type="button" aria-label="START, 시작하기"></button></section>
+<main id="home"><h1>처음 배우는 체스</h1><p>체스 말을 꺼내고 있어요.</p></main>
+<section id="play" hidden>
+  <header><button id="back" type="button">돌아가기</button><b id="where"></b><button id="top" type="button" hidden>위에서 보기</button><div id="bar" role="progressbar" aria-label="진행"><i></i></div><div class="snds"></div></header>
+  <div id="stage"><div id="board"></div><div id="panel" aria-live="polite"></div></div>
+</section>
+<dialog id="ask"></dialog>
+<script type="module" src="opening.js"></script>
+<script type="module" src="app.js"></script>
+</body></html>
