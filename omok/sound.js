@@ -1,4 +1,4 @@
-// 소리: 효과음은 그때그때 만들어 내고, 배경음악은 music/theme.mp3를 돌린다
+// 소리: 효과음은 그때그때 만들어 내고, 배경음악은 music/retro.mp3를 돌린다
 const KEY = 'omok-sound', set = { sfx:true, music:true }
 try { Object.assign(set, JSON.parse(localStorage.getItem(KEY))) } catch {}
 export const sound = set
@@ -56,9 +56,9 @@ async function tune() {
   const on = set.music && !document.hidden && ac?.state === 'running'
   if (!on) { if (band) { const b = band, g = vol; band = vol = null; g.gain.setTargetAtTime(0, ac.currentTime, .12); try { b.stop(ac.currentTime + .6) } catch {} } return }
   if (band) return
-  const b = await (song ??= fetch('music/theme.mp3').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer() }).then(d => ac.decodeAudioData(d)).catch(() => { song = null; return null }))
+  const b = await (song ??= fetch('music/retro.mp3').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer() }).then(d => ac.decodeAudioData(d)).catch(() => { song = null; return null }))
   if (!b || band || !set.music || document.hidden) return
-  // 곡 앞뒤에 덧댄 0.25초를 건너뛰어 이음매 없이 돌린다
-  band = ac.createBufferSource(); band.buffer = b; band.loop = true; band.loopStart = .25; band.loopEnd = 90.25
+  // 곡 앞뒤에 0.5초씩 덧대어 두었다. 그 안쪽에서 돌려 이음매를 숨긴다
+  band = ac.createBufferSource(); band.buffer = b; band.loop = true; band.loopStart = .25; band.loopEnd = 89.85
   vol = ac.createGain(); vol.gain.value = 0; band.connect(vol).connect(ac.destination); band.start(0, .5); vol.gain.setTargetAtTime(.22, ac.currentTime, .25)
 }
