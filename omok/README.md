@@ -7,3 +7,4 @@
 - 이름, 점수, 두던 판은 쓰는 기기에만 저장됩니다.
 - three.js(MIT)를 씁니다. 저작권 표시는 vendor 폴더의 각 파일에 있습니다.
 - 규칙 검사: `node omok/rules.test.mjs`
+- 배경음악 music/retro.mp3는 이 게임을 위해 새로 지은 곡입니다.
