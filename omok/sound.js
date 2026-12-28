@@ -56,9 +56,9 @@ async function tune() {
   const on = set.music && !document.hidden && ac?.state === 'running'
   if (!on) { if (band) { const b = band, g = vol; band = vol = null; g.gain.setTargetAtTime(0, ac.currentTime, .12); try { b.stop(ac.currentTime + .6) } catch {} } return }
   if (band) return
-  const b = await (song ??= fetch('music/retro.mp3').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer() }).then(d => ac.decodeAudioData(d)).catch(() => { song = null; return null }))
+  const b = await (song ??= fetch('music/retro.mp3?v=2').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer() }).then(d => ac.decodeAudioData(d)).catch(() => { song = null; return null }))
   if (!b || band || !set.music || document.hidden) return
   // 곡 앞뒤에 0.5초씩 덧대어 두었다. 그 안쪽에서 돌려 이음매를 숨긴다
-  band = ac.createBufferSource(); band.buffer = b; band.loop = true; band.loopStart = .25; band.loopEnd = 89.85
-  vol = ac.createGain(); vol.gain.value = 0; band.connect(vol).connect(ac.destination); band.start(0, .5); vol.gain.setTargetAtTime(.22, ac.currentTime, .25)
+  band = ac.createBufferSource(); band.buffer = b; band.loop = true; band.loopStart = .25; band.loopEnd = .25 + 320 / 3
+  vol = ac.createGain(); vol.gain.value = 0; band.connect(vol).connect(ac.destination); band.start(0, .5); vol.gain.setTargetAtTime(.12, ac.currentTime, .25)
 }
