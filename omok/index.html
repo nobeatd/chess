@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>오목</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="한 태블릿으로 둘이 번갈아 두는 오목. 삼삼 금지와 사삼 금지를 골라서 켤 수 있어요.">
+<meta name="theme-color" content="#17665f">
+<meta property="og:title" content="오목"><meta property="og:description" content="한 태블릿으로 둘이 번갈아 두는 오목"><meta property="og:image" content="https://nobeatd.github.io/chess/omok/art/open-l.jpg">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="오목">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon/180.png"><link rel="icon" type="image/png" href="icon/192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/three.core.min.js"><link rel="modulepreload" href="vendor/three.module.min.js">
+</head><body data-scene="plain">
+<section id="open" aria-label="오프닝 화면"><div class="art" role="img" aria-label="오목. 나무 칼을 든 검은 돌과 막대 사탕을 든 흰 돌이 웃으며 뛰어오릅니다."></div><button id="start" type="button" aria-label="START, 시작하기"></button></section>
+<main id="home"><h1>오목</h1><p>오목판을 꺼내고 있어요.</p></main>
+<section id="play" hidden>
+  <header><button type="button" class="hb" data-do="home">처음으로</button><b id="where"></b><button type="button" class="gear" data-do="set" aria-label="소리와 화면 설정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9c1.5 1.800 1.500 4.200 0 6M19 6.500c3 3.200 3 7.800 0 11" fill="none"/></svg></button></header>
+  <div id="stage"><div id="board"></div><div id="panel">
+    <div class="vs" id="vs"></div>
+    <div aria-live="polite"><h2 id="turn"></h2><p id="count"></p></div>
+    <p id="note" aria-live="polite"></p>
+    <button type="button" class="btn main" id="sure" data-do="sure" hidden>여기에 두기</button>
+    <div class="row"><button type="button" class="btn" id="undo" data-do="undo">무르기</button><button type="button" class="btn" id="again" data-do="again">새로 두기</button></div>
+    <p id="live" class="sr" aria-live="polite"></p>
+  </div></div>
+</section>
+<dialog id="ask"></dialog>
+<script type="module" src="opening.js"></script>
+<script type="module" src="app.js"></script>
+</body></html>
