@@ -4,13 +4,11 @@ import { LESSONS, STAGES } from './lessons.js'
 import { MATES } from './mates.js'
 import * as E from './engine.js'
 import { piece as flatPiece, NAME } from './pieces.js'
-import { Store, read, write, merge, blank, people0, mergePeople, duel0, mergeDuel, missed, solved, logGame, today, mark as mark0 } from './store.js'
+import { Store, read, write, merge, blank, people0, mergePeople, duel0, mergeDuel, missed, solved, logGame, mark } from './store.js'
 import * as W from './pawns.js'
 import { L as T, stepSay } from './lines.js'
 import { say, sfx, hush, sound, toggle, warm } from './sound.js'
 import { LV, puzzle, ask as askOf, P, NUM } from './puzzles.js'
-import * as D from './daily.js'
-import * as G from './gifts.js'
 import * as S from './solve.js'
 import { MOBS, mobsHTML, face } from './mobs.js'
 import { order, stageOf, stops, mapHTML, fit, stroll } from './map.js'
@@ -19,17 +17,13 @@ const $ = id => document.getElementById(id)
 const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b)
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)
 let view = 'who', who = null, land = 0, sess = null, board, timer, Board, pics = {}, turn = 0
-// 한 사람이 쓰는 앱이다. 예전에 두 사람이 쓰던 자리(a, b) 가운데 내 자리를 골라 쓰고, 다른 자리의 기록은 지우지 않고 둔다
-const redraw = () => { if (Board) view === 'who' ? 0 : view === 'book' ? book(true) : view === 'map' ? home(true) : view === 'land' ? landView(land, true) : view === 'arena' ? arena(true) : view === 'puzzles' ? puzzles(true) : view === 'plevel' && puzzleLevel(plv, true) }
+// 두 사람의 진도는 따로 저장한다
+const redraw = () => { if (Board) view === 'who' ? chooser() : view === 'map' ? home(true) : view === 'land' ? landView(land, true) : view === 'arena' ? arena(true) : view === 'puzzles' ? puzzles(true) : view === 'plevel' && puzzleLevel(plv, true) }
 const folk = new Store('chess-learn-people', 'people', mergePeople, people0, redraw)
 const both = { a:new Store('chess-learn-v1', 'progress', merge, blank, redraw), b:new Store('chess-learn-v1-kid', 'progress-kid', merge, blank, redraw) }
 const pair = new Store('chess-learn-duel', 'duel', mergeDuel, duel0, redraw)
-let st = both.b
-const ME = 'chess-learn-me', other = () => who === 'a' ? 'b' : 'a'
-const fam = k => k === who || folk.s[k].at ? folk.s[k].name : '가족' // 함께 두는 가족의 이름
-// 연습한 것을 적고, 오늘의 모험이 끝났는지 살핀다
-const mark = (s, k) => { mark0(s, k); queueMicrotask(check) }
-const SESS = () => 'chess-learn-session' + (who === 'b' ? '-kid' : '') + (sess?.id === 'rv' ? '-rv' : '')
+let st = both.a
+const SESS = () => 'chess-learn-session' + (who === 'b' ? '-kid' : '')
 const piece = (c, t) => pics[c + t] ? `<img class="pc" src="${pics[c + t]}" alt="">` : flatPiece(c, t)
 const TESTS = {
   t0:{ stage:0, name:'0단계 통과 문제', n:20, need:18, piece:['wQ'], make:() => E.randomCells(20) },
@@ -79,74 +73,43 @@ document.addEventListener('click', e => {
 })
 // 화면마다 어울리는 동화 그림을 뒤에 깐다
 const scene = n => { document.body.dataset.scene = n }, sceneOf = n => ['village', 'forest'][n] ?? 'castle'
-const page = html => { scene(view === 'land' ? sceneOf(land) : view === 'arena' ? 'castle' : view === 'puzzles' || view === 'plevel' ? 'forest' : view === 'who' || view === 'book' ? 'plain' : 'village'); clearTimeout(timer); turn++; hush(); $('play').hidden = true; $('home').hidden = false; $('home').className = view === 'map' ? 'full' : ''; $('home').style.height = ''; $('home').innerHTML = html }
+const page = html => { scene(view === 'land' ? sceneOf(land) : view === 'arena' ? 'castle' : view === 'puzzles' || view === 'plevel' ? 'forest' : view === 'who' ? 'plain' : 'village'); clearTimeout(timer); turn++; hush(); $('play').hidden = true; $('home').hidden = false; $('home').className = view === 'map' ? 'full' : ''; $('home').style.height = ''; $('home').innerHTML = html }
 const foot = () => `<p class="foot">${st.where === 'account' ? '진도가 Claude 계정에 저장돼요. 다른 기기에서도 이어서 할 수 있어요.' : '진도가 지금은 이 기기에만 저장돼요.'} 목소리는 컴퓨터로 만든 음성이에요.</p>`
 
-/* 들어오기: 내 자리를 찾고, 처음이면 이름을 묻는다. 이름은 이 기기에만 저장한다 */
-const used = s => LESSONS.some(l => done(l.id, s)) || s.s.log.length || Object.keys(s.s.pz).length || Object.keys(s.s.skip).length || s.s.first
-const opened = new Promise(res => { const o = $('open'), b = $('start'); !o || o.classList.contains('bye') ? res() : b.addEventListener('click', () => setTimeout(res, 60)) }) // START를 누른 뒤
-const CLOUD = document.body.dataset.cloud === '1' // 서버에 저장하는 주소. 쓰는 사람은 늘 b 자리 하나다
-async function enter() {
-  if (CLOUD) return fromServer()
-  const me = read(ME)
-  if (me) { who = me; st = both[me]; home(true); await opened; return home() }
-  const old = both.a.s && used(both.a)
-  if (!old) return named('b')
+/* 누가 할까요 */
+function chooser() {
   view = 'who'
-  page(`<div class="who"><h1>처음 배우는 체스</h1><p>어느 기록으로 이어서 할까요?</p><div class="cards">${['a','b'].map(k => { const p = folk.s[k], s = both[k], u = used(s)
-    return `<div class="card c${k}"><button type="button" class="pickme" data-me="${k}">${piece('w', p.p)}<b>${u ? esc(p.name) : '새로 시작'}</b><small>${u ? `레슨 30개 중 ${LESSONS.filter(l => done(l.id, s)).length}개 완료` : '처음부터 배워요'}</small></button></div>` }).join('')}</div><p class="foot">이제 한 사람이 쓰는 앱이에요. 고르지 않은 기록도 지우지 않아요.</p></div>`)
-  $('home').querySelectorAll('[data-me]').forEach(b => { b.onclick = () => named(b.dataset.me) })
+  page(`<div class="who"><h1>처음 배우는 체스</h1><p>오늘은 누가 할까요?</p><div class="cards">${['a','b'].map(k => { const p = folk.s[k], s = both[k], n = posOf(s), i = Math.min(stageOf(order[n]), 5)
+    return `<div class="card c${k}"><button type="button" class="pickme" data-who="${k}">${piece('w', p.p)}<b>${esc(p.name)}</b><small>${i}단계 ${STAGES[i].land}</small><small>레슨 30개 중 ${LESSONS.filter(l => done(l.id, s)).length}개 완료</small></button><button type="button" class="btn small" data-edit="${k}">이름과 말 바꾸기</button></div>` }).join('')}</div>${foot()}<p class="carry"><button type="button" class="btn small" data-carry>진도 옮기기</button></p></div>`)
 }
-// 서버의 기록을 먼저 받은 뒤에 시작한다. 받기 전에 시작하면 새 기기에서 빈 기록이 보인다
-async function fromServer() {
-  who = 'b'; st = both.b; view = 'who'
-  page('<div class="who"><h1>매일 체스 모험</h1><p>기록을 불러오고 있어요.</p></div>')
-  const ok = await Promise.race([Promise.all([st.linked, folk.linked]).then(r => r.every(Boolean)), new Promise(r => setTimeout(r, 25000, false))])
-  if (!folk.s.b.at) {
-    if (ok) return named('b')
-    page('<div class="who"><h1>매일 체스 모험</h1><p>기록을 불러오지 못했어요.</p><section class="card0"><p>인터넷이 되는지, claude.ai에 로그인했는지 확인해 주세요.</p><button type="button" class="btn main" data-again>다시 불러오기</button></section></div>')
-    $('home').querySelector('[data-again]').onclick = () => location.reload(); return
-  }
-  home(true); await opened; home()
-}
-async function named(k) {
-  who = k; st = both[k]; const go = () => { write(ME, k); home() }
-  if (folk.s[k].at) return go()
-  view = 'who'; let p = folk.s[k].p
-  page(`<form class="who hi"><h1>처음 배우는 체스</h1><p>이름을 쓰고, 내 말을 골라 주세요</p><section><label class="nm">이름 <input id="nm" maxlength="8" autocomplete="off" required></label><div class="promo six">${['k','q','r','b','n','p'].map(t => `<button type="button" data-av="${t}" aria-pressed="${t === p}">${piece('w', t)}${NAME[t]}</button>`).join('')}</div><button class="btn main">시작하기</button></section><p class="carry"><button type="button" class="btn small" data-carry>전에 하던 진도 가져오기</button></p></form>`)
-  const f = $('home').firstChild
-  f.onclick = e => { const a = e.target.closest('[data-av]'); if (a) { p = a.dataset.av; f.querySelectorAll('[data-av]').forEach(b => b.setAttribute('aria-pressed', b === a)) } }
-  f.onsubmit = e => { e.preventDefault(); const name = $('nm').value.trim(); if (!name) return $('nm').focus(); document.activeElement?.blur(); folk.save(s => { s[k] = { name, p, at:Date.now() } }); go() }
-  await opened; if (view === 'who' && who === k) say(T.day.name)
-}
-// 진도를 코드로 꺼내거나 받는다. 복사는 누른 순간에 해야 하므로 코드를 미리 만들어 둔다
+// 두 사람의 진도를 코드로 꺼내거나 받는다. 복사는 누른 순간에 해야 하므로 코드를 미리 만들어 둔다
 async function carry() {
-  const d = $('ask'), code = await pack({ me:who, a:both.a.s, b:both.b.s, folk:folk.s, pair:pair.s })
-  d.innerHTML = `<h2>진도 옮기기</h2><div class="carrybox"><section><h3>1. 옮길 기기에서</h3><p>이름과 진도를 코드로 복사해요. 메모 앱 같은 곳에 붙여 두면 기록을 지킬 수 있어요.</p><textarea id="mycode" readonly rows="2" aria-label="내 진도 코드"></textarea><button type="button" class="btn main" data-copy>코드 복사하기</button></section><section><h3>2. 새 기기나 새 앱에서</h3><p>복사한 코드를 여기에 붙여 넣어요. 지금 있는 진도와 합쳐요.</p><textarea id="incode" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="CHESS로 시작하는 코드" aria-label="가져올 코드"></textarea><button type="button" class="btn" data-take>진도 가져오기</button></section></div><p id="carrymsg" role="status"></p><div class="row"><button type="button" class="btn" data-no>닫기</button></div>`
+  const d = $('ask'), code = await pack({ a:both.a.s, b:both.b.s, folk:folk.s, pair:pair.s })
+  d.innerHTML = `<h2>진도 옮기기</h2><div class="carrybox"><section><h3>1. 옮길 기기에서</h3><p>두 사람의 이름과 진도를 코드로 복사해요.</p><textarea id="mycode" readonly rows="2" aria-label="내 진도 코드"></textarea><button type="button" class="btn main" data-copy>코드 복사하기</button></section><section><h3>2. 새 기기나 새 앱에서</h3><p>복사한 코드를 여기에 붙여 넣어요. 지금 있는 진도와 합쳐요.</p><textarea id="incode" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="CHESS로 시작하는 코드" aria-label="가져올 코드"></textarea><button type="button" class="btn" data-take>진도 가져오기</button></section></div><p id="carrymsg" role="status"></p><div class="row"><button type="button" class="btn" data-no>닫기</button></div>`
   $('mycode').value = code; const msg = (t, ok) => { $('carrymsg').className = ok ? 'yes' : 'no'; $('carrymsg').textContent = t; $('carrymsg').scrollIntoView({ block:'nearest' }) }
   d.onclose = null
   d.onclick = async e => {
     if (e.target.closest('[data-no]')) return d.close()
     if (e.target.closest('[data-copy]')) {
-      const box = $('mycode'), done = () => { write(KEPT, today()); d.onclose = () => { if (view === 'book') book(true) }; msg('복사했어요. 메모에 붙여 두거나, 새 앱의 2번 칸에 붙여 넣으세요.', true) }
+      const box = $('mycode'), done = () => msg('복사했어요. 새 앱을 열고 2번 칸에 붙여 넣으세요.', true)
       try { await navigator.clipboard.writeText(code); done() } catch { box.focus(); box.setSelectionRange(0, code.length); let ok = false; try { ok = document.execCommand('copy') } catch {} ok ? done() : msg('위의 코드를 길게 눌러 모두 고른 뒤 복사해 주세요.') }
     }
     if (e.target.closest('[data-take]')) {
       const got = await unpack($('incode').value); if (!got) return msg('코드가 맞지 않아요. 처음부터 끝까지 모두 복사했는지 확인해 주세요.')
-      both.a.take(got.a); both.b.take(got.b); folk.take(got.folk); pair.take(got.pair); write(ME, got.me); d.onclose = () => enter(); sfx('right'); $('incode').value = ''
-      msg(`가져왔어요! ${(got.me ? [got.me] : ['a','b']).map(k => `${folk.s[k].name}: 레슨 ${LESSONS.filter(l => done(l.id, both[k])).length}개, 묘수풀이 ${Object.keys(both[k].s.pz).length}개`).join('. ')}.`, true)
+      both.a.take(got.a); both.b.take(got.b); folk.take(got.folk); pair.take(got.pair); d.onclose = () => chooser(); sfx('right'); $('incode').value = ''
+      msg(`가져왔어요! ${['a','b'].map(k => `${folk.s[k].name}: 레슨 ${LESSONS.filter(l => done(l.id, both[k])).length}개, 묘수풀이 ${Object.keys(both[k].s.pz).length}개`).join('. ')}.`, true)
     }
   }
   d.showModal()
 }
-function edit(k, after) {
-  const d = $('ask'), me = { ...folk.s[k], name:fam(k) }; let p = me.p
+function edit(k) {
+  const d = $('ask'), me = folk.s[k]; let p = me.p
   d.innerHTML = `<h2>이름과 말을 골라 주세요</h2><label class="nm">이름 <input id="nm" maxlength="8" value="${esc(me.name)}" autocomplete="off"></label><div class="promo six">${['k','q','r','b','n','p'].map(t => `<button type="button" data-av="${t}" aria-pressed="${t === p}">${piece('w', t)}${NAME[t]}</button>`).join('')}</div><div class="row"><button type="button" class="btn main" data-ok>저장</button><button type="button" class="btn" data-no>그만두기</button></div>`
   d.onclose = null
   d.onclick = e => {
     const a = e.target.closest('[data-av]'); if (a) { p = a.dataset.av; d.querySelectorAll('[data-av]').forEach(b => b.setAttribute('aria-pressed', b === a)) }
     if (e.target.closest('[data-no]')) d.close()
-    if (e.target.closest('[data-ok]')) { const name = $('nm').value.trim() || me.name; folk.save(s => { s[k] = { name, p, at:Date.now() } }); d.close(); after() }
+    if (e.target.closest('[data-ok]')) { const name = $('nm').value.trim() || me.name; folk.save(s => { s[k] = { name, p, at:Date.now() } }); d.close(); chooser() }
   }
   d.showModal()
 }
@@ -165,23 +128,23 @@ function meet(i) {
 }
 const seen = () => 'chess-learn-seen-' + who
 function home(quiet) {
-  view = 'map'; sess = null
-  const pl = planNow(), next = nextOf(st), pos = { [who]:posOf(st) }, now = Math.min(stageOf(next), 5), me = folk.s[who], cnt = LESSONS.filter(l => done(l.id)).length, saved = read(SESS())
+  view = 'map'
+  const next = nextOf(st), pos = { a:posOf(both.a), b:posOf(both.b) }, now = Math.min(stageOf(next), 5), me = folk.s[who], cnt = LESSONS.filter(l => done(l.id)).length, saved = read(SESS())
   const skn = LESSONS.filter(l => !done(l.id) && past(l.id)).length
   const beat = MOBS.map(beaten), met = read(mobKey()) ?? [], fresh = quiet ? [] : beat.flatMap((b, i) => b && !met.includes(i) ? [i] : []), ahead = MOBS.findIndex((m, i) => !beat[i] && m.gate >= pos[who]), foe = ahead < 0 ? beat.indexOf(false) : ahead, rank = STAGES[Math.min(5, STAGES.filter((_, n) => order.every(id => stageOf(id) !== n || fin(id))).length)].rank, back = next ? null : order.find(id => !fin(id))
   const full = STAGES.map((_, n) => n).map(n => order.filter(id => stageOf(id) === n).every(id => past(id)) && (order.some(id => stageOf(id) === n && !fin(id)) ? '건너뛰었어요' : '모두 끝냈어요'))
   const go = `${next ? `<button type="button" class="btn main" data-go="${next}">${saved?.id === next || next === 'game' && st.s.game ? '이어서 하기' : next === 'board' ? '출발하기' : '다음: ' + nameOf(next)}</button>` : back ? `<button type="button" class="btn main" data-go="${back}">남은 길: ${nameOf(back)}</button>` : ''}`
-  page(`<div class="bar"><button type="button" class="meb" data-go="book">${piece('w', me.p)}<b>${esc(me.name)}</b><small>기록장</small></button>
+  page(`<div class="bar"><button type="button" class="meb" data-go="who">${piece('w', me.p)}<b>${esc(me.name)}</b><small>바꾸기</small></button>
     <div class="lv"><h1><span class="wide">지금 </span>${now}단계, ${rank}</h1><div class="segs" aria-hidden="true">${STAGES.map((s, i) => { const ids = order.filter(id => stageOf(id) === i), k = s.ready ? ids.filter(id => fin(id)).length / ids.length : 0; return `<i class="${i === now ? 'on' : ''}"><u style="width:${k * 100}%"></u></i>` }).join('')}</div><p>레슨 ${cnt}/30<span class="wide"> 완료${skn ? `, ${skn}개 건너뜀` : ''}. 남은 단계 ${5 - now}개. 물리친 몬스터</span><span class="slim">, 몬스터</span> ${beat.filter(Boolean).length}/${MOBS.length}</p></div>
     ${go}<div class="snds">${soundBtns()}</div></div>
-    ${mapHTML({ pics, people:folk.s, pos, who, now, done:full, mobs:mobsHTML(beat.map((b, i) => b && !fresh.includes(i)), foe) })}<div class="modes"><div class="go2">${go}</div>${dayBtn()}<button type="button" class="btn" data-go="puzzles">${piece('w', 'q')}<span><b>묘수풀이</b><small>100문제 중 ${LV.reduce((a, _, l) => a + pzCount(l), 0)}개</small></span></button><button type="button" class="btn vsb" data-go="arena">${piece('b', 'n')}<span><b>대결하기</b><small>폰 싸움, 가족, 컴퓨터</small></span></button></div>`)
+    ${mapHTML({ pics, people:folk.s, pos, who, now, done:full, mobs:mobsHTML(beat.map((b, i) => b && !fresh.includes(i)), foe) })}<div class="modes"><div class="go2">${go}</div><button type="button" class="btn" data-go="puzzles">${piece('w', 'q')}<span><b>묘수풀이</b><small>100문제 중 ${LV.reduce((a, _, l) => a + pzCount(l), 0)}개</small></span></button><button type="button" class="btn vsb" data-go="arena">${piece('b', 'n')}<span><b>대결하기</b><small>폰 싸움, 둘이서, 컴퓨터와</small></span></button>${foot()}</div>`)
   const el = document.querySelector('.me.on'), was = read(seen()) ?? 0, box = document.querySelector('.mapbox')
   const left = fit($('home')); box.scrollLeft = left + el.offsetLeft - box.clientWidth / 2; look.disconnect(); look.observe(document.querySelector('.bar')); look.observe(document.querySelector('.modes'))
   if (phone.matches && !quiet) scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - innerHeight * .55))
   if (pos[who] > was && !quiet) { sfx('star'); stroll(el, was, pos[who], () => fresh.length || sfx('right')) }
   if (fresh.length) setTimeout(() => topple(fresh), pos[who] > was ? 900 : 300); if (!quiet) write(mobKey(), beat.flatMap((b, i) => b ? [i] : []))
   write(seen(), pos[who])
-  if (!quiet) { if (fresh.length || pl.seen && !D.owed(st.s).length) say(fresh.length ? T.mob : T.map); greet(fresh.length ? 1900 + fresh.length * 420 : pos[who] > was ? 1900 : 600) }
+  if (!quiet) say(fresh.length ? T.mob : T.map)
 }
 function landView(n, quiet) {
   view = 'land'; land = n; const S = STAGES[n], next = nextOf(st)
@@ -198,10 +161,10 @@ function landView(n, quiet) {
 }
 $('home').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset
-  if ('carry' in d) carry(); else if ('day' in d) dayView(); else if (d.mob) meet(+d.mob); else if (d.edit) edit(d.edit, () => view === 'book' ? book(true) : arena(true)); else if (d.use) equip(d.use); else if (d.mon) { bookMonth = d.mon; book(true) } else if (d.land) landView(+d.land); else if (d.duel || d.vs || d.color) arenaTap(d); else if (d.pl) puzzleLevel(+d.pl); else if (d.pz) solvePuzzle(...d.pz.split(',').map(Number)); else if (d.pw) pawnWar(d.pw === 'two' ? 0 : +d.pw); else if (d.go === 'pw') pawnWar(rec('pw', PAWNS), () => landView(0)); else if (d.go === 'puzzles') puzzles(); else if (d.go === 'arena') arena()
-  else if (d.go === 'book') book(); else if (d.go === 'map') home(); else if (d.go) jump(d.go)
+  if ('carry' in d) carry(); else if (d.who) { who = d.who; st = both[who]; home() } else if (d.mob) meet(+d.mob); else if (d.edit) edit(d.edit); else if (d.land) landView(+d.land); else if (d.duel || d.vs || d.color) arenaTap(d); else if (d.pl) puzzleLevel(+d.pl); else if (d.pz) solvePuzzle(...d.pz.split(',').map(Number)); else if (d.pw) pawnWar(d.pw === 'two' ? 0 : +d.pw); else if (d.go === 'pw') pawnWar(rec('pw', PAWNS), () => landView(0)); else if (d.go === 'puzzles') puzzles(); else if (d.go === 'arena') arena()
+  else if (d.go === 'who') chooser(); else if (d.go === 'map') home(); else if (d.go) jump(d.go)
 })
-$('back').addEventListener('click', () => sess?.id === 'rv' ? home() : sess ? landView(stageOf(sess.id)) : backTo())
+$('back').addEventListener('click', () => sess ? landView(stageOf(sess.id)) : backTo())
 
 function show(title, sc = 'castle') {
   scene(sc)
@@ -211,7 +174,6 @@ function show(title, sc = 'castle') {
     if (board.view) { board.view(read(TOP) ? 1 : phone.matches ? .36 : 0, true); $('top').hidden = false } else $('board').classList.add('flat')
     topName()
   }
-  const u = st.s.use, c = u.board ? G.BOARDS[+u.board.slice(1)] : G.PLAIN; board.mine = 'w'; board.arm = u.toy ? +u.toy.slice(1) : null; board.skin(c.lt, c.dk) // 선물로 꾸미기
 }
 let tilt = 0; const lean = v => { tilt = v; board.view?.(read(TOP) ? 1 : phone.matches ? Math.max(v, .36) : v) } // 칸을 고르는 문제에서는 판을 조금 세워 뒤 칸이 덜 가려지게 한다
 const TOP = 'chess-learn-top', topName = () => { $('top').textContent = read(TOP) ? '비스듬히 보기' : '위에서 보기' }
@@ -235,8 +197,8 @@ function test(id) {
   show(TESTS[id].name, sceneOf(TESTS[id].stage)); step()
 }
 // 틀린 문제를 저장할 때 쓰는 번호. 무작위로 만드는 0단계 시험은 저장하지 않는다
-const itemId = () => sess.ids ? sess.ids[sess.q[sess.i]] : !sess.items ? `${sess.id}-${sess.q[sess.i]}` : sess.id === 't1' ? 'm' + MATES.indexOf(item().fen) : null
-const item = () => sess.ids ? { ...itemOf(sess.ids[sess.q[sess.i]]), help:0 } : sess.items ? sess.items[sess.i] : LESSONS.find(l => l.id === sess.id).steps[sess.q[sess.i]]
+const itemId = () => !sess.items ? `${sess.id}-${sess.q[sess.i]}` : sess.id === 't1' ? 'm' + MATES.indexOf(item().fen) : null
+const item = () => sess.items ? sess.items[sess.i] : LESSONS.find(l => l.id === sess.id).steps[sess.q[sess.i]]
 function step() {
   keep()
   const len = sess.items?.length ?? sess.q.length
@@ -251,13 +213,12 @@ function step() {
   if (x.mark) board.cls('mark', x.mark); if (x.soft) board.cls('soft', x.soft)
   if (x.arrows) board.arrows(x.arrows)
   if (x.dots) { board.cls('sel', [x.dots]); board.dots(E.cellsOf({ fen:x.fen, from:x.dots })) }
-  const kind = sess.items ? `${sess.i + 1}번째 문제 (전체 ${len})` : x.t === 'say' ? '설명' : sess.ids && !again ? '다시 만난 문제' : again ? '다시 풀기' : x.help ? '함께 풀기' : '혼자 풀기'
+  const kind = sess.items ? `${sess.i + 1}번째 문제 (전체 ${len})` : x.t === 'say' ? '설명' : again ? '다시 풀기' : x.help ? '함께 풀기' : '혼자 풀기'
   $('panel').innerHTML = `<div class="top2"><div class="kind">${kind}</div><button type="button" class="hear" id="hear">다시 듣기</button></div><h2>${x.title ?? x.q}</h2>${x.text ? `<p>${x.text.replace(/O-O(-O)?/g, '<span class="nb">$&</span>')}</p>` : ''}${x.help && !again ? `<p class="hint">${x.help}</p>` : ''}<div id="body"></div><div id="fb"></div><div class="row" id="acts"></div>`
   const boost = sess.i && len > 5 ? sess.i === len - 1 ? T.last : sess.i === Math.ceil(len / 2) ? T.half : '' : ''
   $('panel').scrollTop = 0; $('hear').onclick = () => say(words); say(boost, words)
   if (boost) $('panel').querySelector('.top2').insertAdjacentHTML('afterend', `<p class="boost">${boost}</p>`)
-  if (sess.ids) $('panel').querySelector('.kind').insertAdjacentHTML('afterend', `<span class="rvm">${face(foeAt(iid))}</span>`)
-  if (!sess.i && !sess.ids) { // 처음 장면에서 통째로 건너뛸 수 있다
+  if (!sess.items && !sess.i || sess.items && !sess.i) { // 처음 장면에서 통째로 건너뛸 수 있다
     $('panel').insertAdjacentHTML('beforeend', `<button type="button" class="btn small skip" id="skip">${sess.items ? '이 시험' : '이 레슨'} 건너뛰기</button>`)
     $('skip').onclick = () => { const id = sess.id, nx = order.slice(order.indexOf(id) + 1).find(k => !past(k)); write(SESS(), null); if (!fin(id)) st.save(s => { s.skip[id] = 1 }); nx ? start(nx) : home() }
   }
@@ -270,7 +231,7 @@ function step() {
     if (sess.items && !tries) sess.ok++
     if (!tries && !again && iid && st.s.miss[iid]) st.save(s => solved(s, iid))
     lock(); await settled(); if (!live()) return
-    const p = praise(), more = cheerRow(!tries), why = [extra, x.why, more].filter(Boolean); fb(true, p, why.join(' ')); sfx('right'); nextBtn(); $('panel').querySelector('.rvm i')?.classList.add('beat'); if (!tries) board.cheer?.(board.goal ?? x.from); say(p, why)
+    const p = praise(), more = cheerRow(!tries), why = [extra, x.why, more].filter(Boolean); fb(true, p, why.join(' ')); sfx('right'); nextBtn(); if (!tries) board.cheer?.(board.goal ?? x.from); say(p, why)
   }
   const lock = () => { sess.i++; keep(); sess.i-- } // 답한 문제는 다시 열어도 다음으로 넘어간다
   // text: 화면과 목소리가 같이 쓰는 문장, more: 화면에만 덧붙이는 말
@@ -430,7 +391,6 @@ function promotion(g, a, b) {
 }
 function finish() {
   turn++;   board.clear(); board.legal = null; tapFn = moveFn = null; write(SESS(), null); bar(1)
-  if (sess.ids) return reviewEnd()
   const id = sess.id; let head, text, good = true
   if (sess.items) {
     const T0 = TESTS[id], ok = sess.ok; good = ok >= T0.need
@@ -450,128 +410,6 @@ function finish() {
   if (nx) $('nx').onclick = () => start(nx)
   if (war) $('war').onclick = () => pawnWar(rec('pw', PAWNS), () => home())
   $('hm').onclick = () => home(); sfx(good ? 'win' : 'sad'); say(head, war && T.pwTry)
-}
-
-/* 오늘의 모험 */
-// 저장 번호로 문제를 찾는다. 레슨은 '레슨-번호', 묘수풀이는 'p단계-번호', 한 번에 체크메이트는 'm번호'
-function itemOf(id) {
-  let m = /^m(\d+)$/.exec(id); if (m) return MATES[m[1]] && { t:'move', q:T.mateQ, fen:MATES[m[1]], test:'mate' }
-  m = /^p(\d+)-(\d+)$/.exec(id); if (m) { const l = m[1] - 1, i = m[2] - 1; if (!LV[l]?.list[i]) return; const p = puzzle(l, i); return { t:'solve', q:askOf(p), fen:p.fen, n:p.n, goal:p.goal, need:p.need, key:p.key.from + p.key.to + (p.key.promotion ?? ''), why:LV[l].done } }
-  m = /^(\w+)-(\d+)$/.exec(id); return m && LESSONS.find(l => l.id === m[1])?.steps[m[2]]
-}
-const canAsk = id => { const x = itemOf(id); return !!x && x.t !== 'say' && x.t !== 'play' }
-const known = id => id ? canAsk(id) : [...LESSONS.filter(l => done(l.id)).flatMap(l => l.steps.map((_, i) => `${l.id}-${i}`)), ...Object.keys(st.s.pz).map(k => 'p' + k)].filter(canAsk)
-// 그 문제를 배운 길목의 몬스터
-const foeAt = id => { const l = /^[mp]\d/.test(id) ? null : id?.split('-')[0], n = l ? order.indexOf(l) : -1; return n < 0 ? (id?.length ?? 0) + new Date().getDate() & 7 : Math.max(0, MOBS.findIndex(m => m.gate >= n)) }
-function planNow() {
-  if (st.s.plan?.day !== today()) { const p = D.plan(st.s, { pawn:done('pawn'), review:D.pick(st.s, known) }); st.save(s => { s.plan = p }) }
-  const q = st.s.plan; if (q.owe || q.done.length >= q.q.length && !st.s.gw[q.day]) st.save(s => { s.gw[q.day] = 1; delete s.plan.owe }) // 두 기기에서 나누어 해냈어도 선물이 온다
-  return st.s.plan
-}
-const dayOf = () => st.s.days[today()] ?? {}
-function check() { // 방금 끝낸 것이 오늘의 모험에 들어 있으면 알려 준다
-  const p = planNow(), d = dayOf(), got = p.q.filter(k => D.met(k, d) && !p.done.includes(k)); if (!got.length) return
-  const first = !p.done.length, all = p.done.length + got.length >= p.q.length
-  st.save(s => { s.plan.done.push(...got); if (all) s.gw[p.day] = 1 })
-  const c = D.chain(st.s.days)
-  toast(all ? '오늘의 모험을 모두 해냈어요!' : first ? '오늘의 별이 켜졌어요!' : `오늘의 모험 ${p.done.length}/${p.q.length}`, all ? '지도에 선물이 와 있어요.' : first ? c.run > 1 ? `${c.run}일째 이어지고 있어요.` : '오늘도 체스를 연습했어요.' : '하나 더 해냈어요.')
-}
-function toast(head, text) {
-  document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status')
-  t.innerHTML = `<i class="star1"></i><span><b>${head}</b>${text}</span>`; setTimeout(() => { document.body.append(t); sfx('morph') }, 1500); setTimeout(() => t.remove(), 6500)
-}
-const dayBtn = () => { const p = planNow(), n = p.done.length, all = n >= p.q.length; return `<button type="button" class="btn dayb ${n ? '' : 'new'}" data-day><i class="star1 ${n ? '' : 'off'}"></i><span><b>오늘의 모험</b><small>${all ? '모두 해냈어요' : `${p.q.length}개 중 ${n}개 했어요`}</small></span></button>` }
-const WD = ['월','화','수','목','금','토','일']
-const spot = (day, c) => D.lit(st.s.days[day]) ? '<i class="star1"></i>' : c.rest.has(day) ? '<i class="rest1">쉼표</i>' : ''
-const chainText = c => c.lost ? `오늘 두 가지를 하면 ${c.lost + 1}일째로 다시 이어져요.` : c.run ? `${c.run}일째 이어지고 있어요. 남은 쉼표 ${c.left}개` : '하나만 해도 오늘의 별이 켜져요.'
-function dayView() {
-  const d = $('ask'), p = planNow(), day = dayOf(), c = D.chain(st.s.days), nx = nextOf(st), pz = pzNext(), now = new Date(), mon = D.next(today(), -((now.getDay() + 6) % 7)), foe = foeAt(p.r[0]), n = p.done.length
-  const old = p.r.some(id => st.s.miss[id]), ahead = MOBS.findIndex(m => !beaten(m)), Q = {
-    r:[face(foe, p.done.includes('r')), `다시 나타난 ${MOBS[foe].name}`, old ? `전에 틀린 문제를 다시 만나요. ${p.r.length}문제` : `배운 문제를 떠올려 봐요. ${p.r.length}문제`],
-    n:[face(ahead < 0 ? 13 : ahead), '새 길 한 칸', day.p && !day.l && day.p < 3 ? `묘수풀이 3문제 가운데 ${day.p}문제 풀었어요.` : nx || !pz ? '레슨 하나 하기 또는 묘수풀이 3문제 풀기' : '묘수풀이 3문제 풀기'],
-    n2:[piece('w', 'n'), '한 칸 더', '레슨을 하나 더 하면 돼요.'], g:[piece('b', 'n'), '한 판 두기', '폰 싸움, 컴퓨터, 가족 중에서 골라요.'],
-  }
-  d.className = 'day'
-  d.innerHTML = `<div class="hd"><div><h2>오늘의 모험</h2><p>${chainText(c)}</p></div><div class="wk">${WD.map((w, i) => { const k = D.next(mon, i); return `<div class="${k === today() ? 'now' : ''}">${spot(k, c) || '<i class="star1 off"></i>'}${w}</div>` }).join('')}</div></div>
-    ${p.q.map(k => { const ok = p.done.includes(k), [pic, h, t] = Q[k]; return `<button type="button" class="q ${ok ? 'ok' : ''}" data-q="${k}">${pic}<span><b>${h}</b>${t}</span><em>${ok ? '해냈어요' : '하기'}</em></button>` }).join('')}
-    <div class="gift"><div><b>${n >= p.q.length ? '오늘의 선물을 받았어요' : '모두 하면 선물이 와요'}</b><div class="gb"><i style="width:${n / p.q.length * 100}%"></i></div></div><b>${n}/${p.q.length}</b></div><div class="row"><button type="button" class="btn" data-no>지도 보기</button></div>`
-  d.onclose = () => { d.className = '' }
-  d.onclick = async e => {
-    if (e.target.closest('[data-no]')) return d.close()
-    const k = e.target.closest('[data-q]')?.dataset.q; if (!k) return; d.close(); await new Promise(r => setTimeout(r))
-    if (k === 'r') return review()
-    if (k === 'g') { const a = await ask('누구와 둘까요?', '폰 싸움', '컴퓨터나 가족', true); return a == null ? dayView() : a ? pawnWar(rec('pw', PAWNS), () => home()) : arena() }
-    const go = nx ?? order.find(id => !fin(id)) ?? LESSONS.at(-1).id, solve = () => pz ? solvePuzzle(...pz) : puzzles()
-    if (k === 'n2') return start(go)
-    if (!nx) return solve()
-    if (day.p && !day.l && day.p < 3) return solve()
-    const a = await ask('무엇을 해 볼까요?', nameOf(go), '묘수풀이', true); a == null ? dayView() : a ? start(go) : solve()
-  }
-  if (!st.s.plan.seen) st.save(s => { s.plan.seen = 1 })
-  say(c.lost ? T.day.back : T.day.today); d.showModal(); d.scrollTop = 0
-}
-function review() {
-  const p = planNow(), key = { id:'rv', ids:p.r }; sess = { id:'rv' }; const s = read(SESS())
-  sess = s?.day === p.day && s.i < s.q.length ? s : { ...key, day:p.day, q:p.r.map((_, i) => i), i:0, miss:[] }
-  sess.was = sess.was ?? p.r.filter(id => st.s.miss[id]?.at > (st.s.miss[id].ok ?? 0)) // 아직 못 이긴 문제
-  for (const id of p.r) if (!/^[mp]\d/.test(id)) warm(id.split('-')[0]); else warm('puzzle')
-  show('다시 나타난 몬스터', 'forest'); step()
-}
-function reviewEnd() {
-  const won = sess.was.filter(id => !sess.miss.includes(sess.ids.indexOf(id))).length, m = foeAt(sess.ids[0]), n = sess.ids.length
-  st.save(s => mark(s, 'r')); const head = won ? T.day.again : sess.miss.length ? T.day.tried : T.day.keep
-  $('panel').innerHTML = `<h2>${head}</h2><p>${n}문제 중 ${n - sess.miss.length}개를 한 번에 맞혔어요.</p><div class="meet won">${face(m, true)}<b>${josa(MOBS[m].name, '이', '가')} 물러갔어요!</b></div><div class="row"><button type="button" class="btn main" id="hm">지도로</button></div>`
-  $('hm').onclick = () => home(); sfx('win'); say(head)
-}
-// 지도에 들어왔을 때: 선물, 이달의 몬스터, 오늘의 모험 차례로 보여 준다
-let greeting = 0
-async function greet(wait) {
-  const my = ++greeting, on = () => my === greeting && view === 'map' && !$('ask').open
-  await new Promise(r => setTimeout(r, wait)); if (!on()) return
-  while (D.owed(st.s).length) { if (!await giftView() || !on()) return }
-  for (const ym of D.months(st.s.days)) if (!st.s.mon[ym]) { await monthView(ym); if (!on()) return }
-  if (!st.s.plan.seen) dayView()
-}
-function giftView() {
-  const d = $('ask'), id = G.draw(st.s); let open = false
-  const pay = () => st.save(s => { s.gd[D.owed(s)[0]] = Date.now(); if (id) s.gifts[id] = Date.now() })
-  if (!id) { pay(); return Promise.resolve(true) } // 모두 모았으면 조용히 지나간다
-  d.className = 'gv'; d.innerHTML = `<h2>선물이 왔어요!</h2><button type="button" class="box shut" data-open aria-label="선물 열기">${G.pic(id)}<b>?</b></button><p>눌러서 열어 보세요.</p>`
-  d.onclick = e => {
-    if (e.target.closest('[data-open]') && !open) {
-      open = true; pay(); sfx('win'); const toy = id[0] === 't', t = toy ? T.day.toy : T.day.board; say(t)
-      d.innerHTML = `<h2>${G.nameOf(id)}</h2><div class="box pop">${G.pic(id)}</div><p>${t}</p><div class="row"><button type="button" class="btn main" data-use>바로 쓰기</button><button type="button" class="btn" data-no>넣어 두기</button></div>`
-    } else if (e.target.closest('[data-use]')) { put(id); d.close() } else if (e.target.closest('[data-no]')) d.close()
-  }
-  say(T.day.gift); sfx('star'); d.showModal(); return new Promise(res => { d.onclose = () => { d.className = ''; res(open) } })
-}
-function monthView(ym) {
-  const d = $('ask'), m = +ym.slice(5); st.save(s => { s.mon[ym] = Date.now() })
-  d.className = 'gv'; d.innerHTML = `<h2>${m}월의 몬스터, ${G.MONTHLY[m - 1]}!</h2><div class="box pop">${G.monthPic(m)}</div><p>한 달에 ${D.MONTH_NEED}일이나 연습해서 만났어요. 기록장에서 언제든 볼 수 있어요.</p><div class="row"><button type="button" class="btn main" data-no>좋아요!</button></div>`
-  d.onclick = e => { if (e.target.closest('[data-no]')) d.close() }
-  say(T.day.month); sfx('win'); d.showModal(); return new Promise(res => { d.onclose = () => { d.className = ''; res() } })
-}
-const put = id => st.save(s => { const k = id[0] === 't' ? 'toy' : 'board'; s.use = { toy:'', board:'', ...s.use, [k]:id.length > 1 ? id : '', at:Date.now() } }) // 't'나 'b'만 오면 처음 모습으로
-const equip = id => { put(id); sfx('pick'); book(true) }
-
-/* 모험 기록장 */
-let bookMonth = null; const KEPT = 'chess-learn-kept'
-function book(quiet) {
-  const y = scrollY; view = 'book'; sess = null; planNow(); const t = today(), now = t.slice(0, 7); if (!quiet || !bookMonth) bookMonth = now
-  const S = st.s, c = D.chain(S.days), ym = bookMonth, [Y, M] = ym.split('-').map(Number), size = new Date(Y, M, 0).getDate(), lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7, first = Object.keys(S.days).sort()[0]?.slice(0, 7) ?? now
-  const move = n => { const v = today(new Date(Y, M - 1 + n, 1)).slice(0, 7); return v >= first && v <= now ? `<button type="button" class="btn small" data-mon="${v}">${n < 0 ? '지난달' : '다음 달'}</button>` : '' }
-  const cnt = D.monthCount(S.days, now), have = D.months(S.days), nm = +now.slice(5), soon = now < D.MONTH_FROM, top = LADDER.findLastIndex(id => S.vs[id]?.w) + 1, me = folk.s[who], kept = read(KEPT), late = st.where !== 'account' && c.total >= 5 && (!kept || D.next(kept, 30) < t)
-  const pickRow = (k, base) => { const on = S.use[k === 't' ? 'toy' : 'board'] || k, l = G.ALL.filter(id => id[0] === k); return `<button type="button" class="it" data-use="${k}" aria-pressed="${on === k}">${base}<small>처음 모습</small></button>${l.map(id => S.gifts[id] ? `<button type="button" class="it" data-use="${id}" aria-pressed="${on === id}">${G.pic(id)}<small>${G.nameOf(id).replace(' 체스판', '')}</small></button>` : `<div class="it no">${G.pic(id)}<small>?</small></div>`).join('')}` }
-  page(`<div class="bar"><button type="button" class="btn" data-go="map">지도로</button><div class="lv"><h1>${esc(me.name)}의 모험 기록장</h1></div><button type="button" class="btn small" data-edit="${who}"><span class="wide">이름과 말 바꾸기</span><span class="slim">이름</span></button><div class="snds">${soundBtns()}</div></div>
-    <div class="book"><section><div class="hd"><h2>${Y}년 ${M}월</h2><div class="row">${move(-1)}${move(1)}</div></div><div class="cal">${WD.map(w => `<b>${w}</b>`).join('')}${'<u></u>'.repeat(lead)}${Array.from({ length:size }, (_, i) => { const k = `${ym}-${String(i + 1).padStart(2, '0')}`; return `<div class="${k === t ? 'now' : ''}" aria-label="${i + 1}일">${spot(k, c) || i + 1}</div>` }).join('')}</div><p class="how">쉼표는 못 한 날을 지켜 줘요. 두 개까지 모이고, 별 다섯 개마다 하나씩 다시 차요.</p></section>
-    <section><div class="nums4"><div>이어진 모험<b>${c.run}일</b>${c.lost ? '오늘 두 가지를 하면 이어져요' : `남은 쉼표 ${c.left}개`}</div><div>지금까지 모험한 날<b>${c.total}일</b>가장 길게 ${c.best}일 이어졌어요</div><div>다시 이긴 문제<b>${D.wins(S)}개</b>전에는 틀렸던 문제예요</div><div>컴퓨터 상대<b>${top} / ${LADDER.length}</b>${top < LADDER.length ? `다음은 ${LEVELS[LADDER[top]].name}` : '모두 이겼어요!'}</div></div>
-      <div class="mnow">${soon ? '<div class="sil">' + G.monthPic(1) + '</div>' : `<div class="${have.includes(now) ? '' : 'sil'}">${G.monthPic(nm)}</div>`}<div><h2>이달의 몬스터</h2>${soon ? '<p>1월 1일부터 달마다 새 몬스터가 찾아와요.</p>' : have.includes(now) ? `<p>${josa(G.MONTHLY[nm - 1], '을', '를')} 만났어요!</p>` : `<p>한 달에 ${D.MONTH_NEED}일 모험하면 만나요. 지금 ${cnt}일 했어요.</p><div class="gb"><i style="width:${cnt / D.MONTH_NEED * 100}%"></i></div>`}</div></div></section>
-    ${have.length ? `<section class="w2"><h2>만난 이달의 몬스터</h2><div class="shelf">${have.map(k => `<div class="it">${G.monthPic(+k.slice(5))}<small>${k.slice(0, 4)}년 ${+k.slice(5)}월</small></div>`).join('')}</div></section>` : ''}
-    <section class="w2"><h2>물리친 몬스터 ${MOBS.filter(beaten).length}/${MOBS.length}</h2><div class="shelf">${MOBS.map((m, i) => `<div class="it ${beaten(m) ? '' : 'no'}">${face(i)}<small>${beaten(m) ? m.name : '?'}</small></div>`).join('')}</div></section>
-    <section class="w2"><h2>모은 장난감 무기</h2><p>고른 무기를 내 말이 모두 들어요.</p><div class="shelf">${pickRow('t', piece('w', 'n'))}</div></section>
-    <section class="w2"><h2>모은 체스판 색</h2><div class="shelf">${pickRow('b', `<i class="bdpic" style="--l:${G.PLAIN.lt};--d:${G.PLAIN.dk}"></i>`)}</div></section>
-    <section class="w2 keepbox ${late ? 'late' : ''}"><div><h2>어른께</h2><p>${st.where === 'account' ? '기록은 서버에 저장돼요. 같은 계정으로 이 주소를 열면 어느 기기에서나 이어져요.' : CLOUD ? '지금은 서버에 닿지 않아 이 기기에만 저장하고 있어요. 다시 이어지면 서버로 보내요.' : '모든 기록은 이 기기에만 있어요. 사이트 데이터를 지우면 함께 사라지니, 한 달에 한 번 코드를 복사해 보관해 주세요.'}${kept ? ` 마지막 보관: ${+kept.slice(5, 7)}월 ${+kept.slice(8)}일` : ''}</p></div><button type="button" class="btn ${late ? 'main' : ''}" data-carry>기록 보관하기, 옮기기</button></section></div><p class="foot">목소리는 컴퓨터로 만든 음성이에요.</p>`)
-  if (quiet !== true) { scrollTo(0, 0); say(T.day.book) } else scrollTo(0, y)
 }
 
 /* 대국: 첫 대국, 컴퓨터 대전, 둘이서 대결이 함께 쓴다 */
@@ -611,7 +449,7 @@ function offer(k, list, lv, won, name, go) {
   const to = rec(k, list); if (to === lv) return []
   const l = [{ label:`${won ? '다음 상대' : '쉬운 상대'}: ${name(to)}`, go:() => go(to) }]; if (!won) l.say = T.easier; return l
 }
-const together = () => st.save(s => mark(s, 'g'))
+const together = () => { for (const k of ['a','b']) both[k].save(s => mark(s, 'g')) } // 둘이서 두면 두 사람 모두 한 날로 센다
 let backTo = () => landView(stageOf('game'))
 function ask(q, yes, no, both) { // both: 그만두기까지 세 갈래. 그만두면 null
   const d = $('ask'); let v = both ? null : false
@@ -621,7 +459,7 @@ function ask(q, yes, no, both) { // both: 그만두기까지 세 갈래. 그만�
 }
 // o: title, played(두던 수들), save(moves), result('w'|'b'|'d', 기보), again(), after(이긴 색) 끝난 뒤 더 보여 줄 단추, 폰 싸움이면 fen, moves, end, think, me('w'|'b'|둘이서면 null), level, names, hello, tip
 function match(o) {
-  sess = null; show(o.title); bar(null); board.mine = o.me ?? o.mine
+  show(o.title); bar(null); sess = null
   const fresh = () => o.fen ? E.load(o.fen) : new E.Chess(), can = s => (o.moves ? o.moves(g) : g.moves({ verbose:true })).filter(m => !s || m.from === s)
   // 끝났으면 이긴 색(비기면 d)과 할 말
   const ending = () => o.end ? o.end(g) : !g.isGameOver() ? null : g.isCheckmate() ? { win:g.turn() === 'w' ? 'b' : 'w' } : { win:'d', head:g.isStalemate() ? T.dStale : g.isInsufficientMaterial() ? T.dFew : g.isThreefoldRepetition() ? T.dThree : T.dFifty }
@@ -678,23 +516,23 @@ function versus(level, me, moves) {
 }
 function duel(white, moves) {
   const black = white === 'a' ? 'b' : 'a', p = folk.s, side = { w:white, b:black }; backTo = arena
-  match({ title:'가족과 두기', me:null, played:moves, mine:white === who ? 'w' : 'b', names:{ w:fam(white), b:fam(black) }, faces:{ w:p[white].p, b:p[black].p }, hello:T.duelStart,
+  match({ title:'둘이서 대결', me:null, played:moves, names:{ w:p[white].name, b:p[black].name }, faces:{ w:p[white].p, b:p[black].p }, hello:T.duelStart,
     save:h => pair.save(s => { s.game = { moves:h, white, at:Date.now() } }), result:(r, m) => { pair.save(s => { s[r === 'd' ? 'd' : side[r]]++; logGame(s, { k:'duel', white, r, m }) }); together() }, again:() => duel(black) }) // 다음 판은 색을 바꾼다
 }
 // 폰 싸움. level이 0이면 둘이서
-function pawnWar(level, back = arena, white = who) {
+function pawnWar(level, back = arena, white = 'b') {
   const p = folk.s, black = white === 'a' ? 'b' : 'a'; backTo = back
   const end = g => { const r = W.result(g); if (!r) return null; const me = r.win === 'w'; return { win:r.win, head:r.win === 'd' ? T.pwDraw : !level ? me ? T.pwCream : T.pwBlack : r.how === 'all' ? me ? T.pwWinAll : T.pwLoseAll : me ? T.pwWin : T.pwLose } }
   match({ title:level ? `폰 싸움 ${level}. ${PWNAME[level]}` : '둘이서 폰 싸움', me:level ? 'w' : null, fen:W.START, moves:W.moves, end, think:g => W.think(g, level), hello:T.pwHello, tip:'', save:() => {},
-    mine:white === who ? 'w' : 'b', names:{ w:fam(white), b:fam(black) }, faces:{ w:p[white].p, b:p[black].p },
+    names:{ w:p[white].name, b:p[black].name }, faces:{ w:p[white].p, b:p[black].p },
     result:(r, m) => { if (level) return st.save(s => { tally(s.pw, level, r === 'w'); logGame(s, { k:'pw', lv:level, me:'w', r, m }); mark(s, 'g') }); pair.save(s => logGame(s, { k:'pw', white, r, m })); together() },
     after:r => level ? offer('pw', PAWNS, level, r === 'w', n => PWNAME[n], n => pawnWar(n, back)) : [], again:() => pawnWar(level, back, black) })
 }
 let color = 'w'
 function arena(quiet) {
-  view = 'arena'; const p = folk.s, D2 = pair.s, v = st.s.vsGame, on = v?.moves?.length ? v : null, best = rec('vs', LADDER), pawn = rec('pw', PAWNS)
+  view = 'arena'; const p = folk.s, D = pair.s, v = st.s.vsGame, on = v?.moves?.length ? v : null, best = rec('vs', LADDER), pawn = rec('pw', PAWNS)
   page(`<div class="bar"><button type="button" class="btn" data-go="map">지도로</button><div class="lv"><h1>${T.arena}</h1></div><div class="snds">${soundBtns()}</div></div>
-    <section class="duel"><div class="vs">${[who, other()].map(k => `<div>${piece('w', p[k].p)}<b>${esc(fam(k))}</b><small>${D2[k]}번 이김</small></div>`).join('<i>대</i>')}</div><div><h2>가족과 두기</h2><p>한 화면에서 번갈아 두어요. 크림색 말이 먼저 움직여요.${D2.d ? ` 비긴 판은 ${D2.d}번이에요.` : ''}</p><div class="row">${D2.game?.moves?.length ? '<button type="button" class="btn main" data-duel="go">이어서 하기</button>' : ''}${[who, other()].map(k => `<button type="button" class="btn" data-duel="${k}">${josa(esc(fam(k)), '이', '가')} 크림색</button>`).join('')}<button type="button" class="btn" data-edit="${other()}">가족 이름 바꾸기</button></div></div></section>
+    <section class="duel"><div class="vs">${['a','b'].map(k => `<div>${piece('w', p[k].p)}<b>${esc(p[k].name)}</b><small>${D[k]}번 이김</small></div>`).join('<i>대</i>')}</div><div><h2>둘이서 대결</h2><p>한 화면에서 번갈아 두어요. 크림색 말이 먼저 움직여요.${D.d ? ` 비긴 판은 ${D.d}번이에요.` : ''}</p><div class="row">${D.game?.moves?.length ? '<button type="button" class="btn main" data-duel="go">이어서 하기</button>' : ''}${['a','b'].map(k => `<button type="button" class="btn" data-duel="${k}">${josa(esc(p[k].name), '이', '가')} 크림색</button>`).join('')}</div></div></section>
     <section class="duel pw"><div class="vs">${piece('w', 'p')}<i>대</i>${piece('b', 'p')}</div><div><h2>폰 싸움</h2><p>폰만 가지고 겨뤄요. 폰을 먼저 끝줄에 보내면 이겨요. 폰만 배웠어도 할 수 있어요.</p><div class="row">${PAWNS.map(n => { const r = st.s.pw[n]; return `<button type="button" class="btn ${n === pawn ? 'main' : ''}" data-pw="${n}">${n}. ${PWNAME[n]}<small>${r ? `${r.g}판 중 ${r.w}번 이김` : n === pawn ? '추천' : '아직'}</small></button>` }).join('')}<button type="button" class="btn" data-pw="two">둘이서<small>번갈아 두기</small></button></div></div></section>
     <section><div class="st"><h2>컴퓨터와 대전</h2><div class="seg" role="group" aria-label="내 말 색깔"><button type="button" data-color="w" aria-pressed="${color === 'w'}">나는 크림색 (먼저)</button><button type="button" data-color="b" aria-pressed="${color === 'b'}">나는 검은색 (나중)</button></div>${on ? `<button type="button" class="btn small main" data-vs="go">${LEVELS[on.level].name} 이어서 하기</button>` : ''}</div>
     <div class="grid lad">${LADDER.map((id, i) => { const L = LEVELS[id], r = st.s.vs[id]; return `<button type="button" class="cell ${(i + (i > 5)) % 2 ? 'd' : ''} ${id === best ? 'next' : ''}" data-vs="${id}">${id === best ? '<i>추천</i>' : ''}${piece(color === 'w' ? 'b' : 'w', L.p)}<span><b>${i + 1}. ${L.name}</b><br><small>${L.about}<br>${r ? `${r.g}판 중 ${r.w}번 이김` : '아직 안 겨뤄 봤어요'}</small></span></button>` }).join('')}</div></section>${foot()}`)
@@ -776,4 +614,4 @@ function solvePuzzle(l, i) {
 // 3D를 쓸 수 없는 기기에서는 평면 판으로 연다
 try { const m = await import('./models.js'); m.portraits(); pics = m.pics; Board = (await import('./board3d.js')).Board }
 catch (e) { console.warn('3D를 쓸 수 없어 평면 판으로 엽니다', e); pics = {}; Board = (await import('./board2d.js')).Board }
-enter(); warm('common'); warm('day')
+chooser(); warm('common')
