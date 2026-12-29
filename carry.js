@@ -11,9 +11,9 @@ export async function pack(o) {
 const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), num = x => typeof x === 'number' && Number.isFinite(x) ? x : 0
 const map = (x, f) => Object.fromEntries(Object.entries(obj(x) ? x : {}).filter(([k]) => /^[\w-]{1,24}$/.test(k)).map(([k, v]) => [k, f(v)]))
 const nums = x => map(x, num), san = l => Array.isArray(l) ? l.filter(m => typeof m === 'string' && /^[\w+#=-]{2,8}$/.test(m)).slice(0, 600) : null
-const game = g => obj(g) && san(g.moves) ? { ...pick(g, ['level','at']), ...(/^[ab]$/.test(g.white) && { white:g.white }), ...(/^[wb]$/.test(g.me) && { me:g.me }), moves:san(g.moves) } : null
+const game = g => obj(g) && san(g.moves) ? { ...pick(g, ['level','at']), ...(/^[abcfg]$/.test(g.white) && { white:g.white }), ...(/^[abcfg]$/.test(g.black) && { black:g.black }), ...(/^[wb]$/.test(g.me) && { me:g.me }), moves:san(g.moves) } : null
 const pick = (g, ks) => Object.fromEntries(ks.filter(k => typeof g[k] === 'number').map(k => [k, g[k]]))
-const log = l => Array.isArray(l) ? l.filter(g => obj(g) && num(g.at) && /^(first|vs|duel|pw)$/.test(g.k) && /^[wbd]$/.test(g.r)).slice(-40).map(g => ({ ...pick(g, ['at','lv']), k:g.k, r:g.r, ...(/^[wb]$/.test(g.me) && { me:g.me }), ...(/^[ab]$/.test(g.white) && { white:g.white }), m:String(g.m ?? '').replace(/[^\w+#=\- ]/g, '').slice(0, 4000) })) : []
+const log = l => Array.isArray(l) ? l.filter(g => obj(g) && num(g.at) && /^(first|vs|duel|pw)$/.test(g.k) && /^[wbd]$/.test(g.r)).slice(-40).map(g => ({ ...pick(g, ['at','lv']), k:g.k, r:g.r, ...(/^[wb]$/.test(g.me) && { me:g.me }), ...(/^[abcfg]$/.test(g.white) && { white:g.white }), ...(/^[abcfg]$/.test(g.black) && { black:g.black }), m:String(g.m ?? '').replace(/[^\w+#=\- ]/g, '').slice(0, 4000) })) : []
 // 붙여 넣은 글은 정해진 모양의 값만 골라 쓴다
 const one = s => !obj(s) ? null : { lessons:map(s.lessons, v => ({ score:num(v?.score), on:num(v?.on) })), tests:nums(s.tests), games:num(s.games), won:num(s.won), first:s.first === true, game:san(s.game), at:num(s.at), vs:map(s.vs, nums), vsGame:game(s.vsGame), pz:nums(s.pz), skip:nums(s.skip), miss:map(s.miss, nums), log:log(s.log), days:map(s.days, nums), pw:map(s.pw, nums) }
 const man = p => obj(p) && /^[kqrbnp]$/.test(p.p) && typeof p.name === 'string' && p.name.trim() ? { name:p.name.trim().slice(0, 8), p:p.p, at:num(p.at) } : null
@@ -22,7 +22,7 @@ export async function unpack(text) {
   try {
     let u = unb64(m[2]); if (m[1] === '1') u = await pipe(u, DecompressionStream)
     const o = JSON.parse(new TextDecoder().decode(u)); if (o?.v !== 1 || !one(o.a) || !one(o.b)) return null
-    const f = { a:man(o.folk?.a), b:man(o.folk?.b) }, d = obj(o.pair) ? o.pair : {}
-    return { a:one(o.a), b:one(o.b), folk:f, pair:{ a:num(d.a), b:num(d.b), d:num(d.d), game:game(d.game), log:log(d.log) } }
+    const f = Object.fromEntries(['a','b','c','f'].map(k => [k, man(o.folk?.[k])])), d = obj(o.pair) ? o.pair : {}
+    return { a:one(o.a), b:one(o.b), c:one(o.c), f:one(o.f), folk:f, pair:{ a:num(d.a), b:num(d.b), c:num(d.c), f:num(d.f), g:num(d.g), d:num(d.d), game:game(d.game), log:log(d.log) } }
   } catch { return null }
 }

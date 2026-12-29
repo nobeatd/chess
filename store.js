@@ -25,12 +25,12 @@ export function merge(a, b) {
   if ((b.at ?? 0) > (a.at ?? 0)) { o.game = b.game ?? null; o.at = b.at }
   return o
 }
-// 두 사람의 이름과 말. 나중에 바꾼 쪽이 남는다
-export const people0 = () => ({ a:{ name:'어른', p:'k', at:0 }, b:{ name:'어린이', p:'n', at:0 } })
-export const mergePeople = (a, b) => { const o = { ...people0(), ...a }; for (const k of ['a','b']) if ((b?.[k]?.at ?? 0) > (o[k].at ?? 0)) o[k] = { ...b[k] }; return o }
+// 네 사람까지의 이름과 말. off면 지운 사람. 나중에 바꾼 쪽이 남는다
+export const people0 = () => ({ a:{ name:'나', p:'k', at:0 }, b:{ name:'둘째', p:'n', at:0 }, c:{ name:'셋째', p:'b', at:0 }, f:{ name:'넷째', p:'r', at:0 } })
+export const mergePeople = (a, b) => { const o = { ...people0(), ...a }; for (const k of ['a','b','c','f']) if ((b?.[k]?.at ?? 0) > (o[k].at ?? 0)) o[k] = { ...b[k] }; return o }
 // 둘이서 대결한 기록과 두던 판
 export const duel0 = () => ({ a:0, b:0, d:0, game:null, log:[] })
-export const mergeDuel = (x, y) => { const o = { ...duel0(), ...y, ...x }; if (!y) return o; o.log = joinLog(x.log, y.log); for (const k of ['a','b','d']) o[k] = Math.max(o[k], y[k] ?? 0); if ((y.game?.at ?? 0) > (o.game?.at ?? 0)) o.game = y.game; return o }
+export const mergeDuel = (x, y) => { const o = { ...duel0(), ...y, ...x }; if (!y) return o; o.log = joinLog(x.log, y.log); for (const k of ['a','b','c','f','g','d']) o[k] = Math.max(o[k] ?? 0, y[k] ?? 0); if ((y.game?.at ?? 0) > (o.game?.at ?? 0)) o.game = y.game; return o }
 export const read = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
 export const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 export class Store {
