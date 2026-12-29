@@ -85,7 +85,9 @@ const foot = () => `<p class="foot">${st.where === 'account' ? '진도가 Claude
 /* 들어오기: 내 자리를 찾고, 처음이면 이름을 묻는다. 이름은 이 기기에만 저장한다 */
 const used = s => LESSONS.some(l => done(l.id, s)) || s.s.log.length || Object.keys(s.s.pz).length || Object.keys(s.s.skip).length || s.s.first
 const opened = new Promise(res => { const o = $('open'), b = $('start'); !o || o.classList.contains('bye') ? res() : b.addEventListener('click', () => setTimeout(res, 60)) }) // START를 누른 뒤
+const CLOUD = document.body.dataset.cloud === '1' // 서버에 저장하는 주소. 쓰는 사람은 늘 b 자리 하나다
 async function enter() {
+  if (CLOUD) return fromServer()
   const me = read(ME)
   if (me) { who = me; st = both[me]; home(true); await opened; return home() }
   const old = both.a.s && used(both.a)
@@ -94,6 +96,18 @@ async function enter() {
   page(`<div class="who"><h1>처음 배우는 체스</h1><p>어느 기록으로 이어서 할까요?</p><div class="cards">${['a','b'].map(k => { const p = folk.s[k], s = both[k], u = used(s)
     return `<div class="card c${k}"><button type="button" class="pickme" data-me="${k}">${piece('w', p.p)}<b>${u ? esc(p.name) : '새로 시작'}</b><small>${u ? `레슨 30개 중 ${LESSONS.filter(l => done(l.id, s)).length}개 완료` : '처음부터 배워요'}</small></button></div>` }).join('')}</div><p class="foot">이제 한 사람이 쓰는 앱이에요. 고르지 않은 기록도 지우지 않아요.</p></div>`)
   $('home').querySelectorAll('[data-me]').forEach(b => { b.onclick = () => named(b.dataset.me) })
+}
+// 서버의 기록을 먼저 받은 뒤에 시작한다. 받기 전에 시작하면 새 기기에서 빈 기록이 보인다
+async function fromServer() {
+  who = 'b'; st = both.b; view = 'who'
+  page('<div class="who"><h1>매일 체스 모험</h1><p>기록을 불러오고 있어요.</p></div>')
+  const ok = await Promise.race([Promise.all([st.linked, folk.linked]).then(r => r.every(Boolean)), new Promise(r => setTimeout(r, 25000, false))])
+  if (!folk.s.b.at) {
+    if (ok) return named('b')
+    page('<div class="who"><h1>매일 체스 모험</h1><p>기록을 불러오지 못했어요.</p><section class="card0"><p>인터넷이 되는지, claude.ai에 로그인했는지 확인해 주세요.</p><button type="button" class="btn main" data-again>다시 불러오기</button></section></div>')
+    $('home').querySelector('[data-again]').onclick = () => location.reload(); return
+  }
+  home(true); await opened; home()
 }
 async function named(k) {
   who = k; st = both[k]; const go = () => { write(ME, k); home() }
@@ -167,7 +181,7 @@ function home(quiet) {
   if (pos[who] > was && !quiet) { sfx('star'); stroll(el, was, pos[who], () => fresh.length || sfx('right')) }
   if (fresh.length) setTimeout(() => topple(fresh), pos[who] > was ? 900 : 300); if (!quiet) write(mobKey(), beat.flatMap((b, i) => b ? [i] : []))
   write(seen(), pos[who])
-  if (!quiet) { if (fresh.length || pl.seen && !pl.owe) say(fresh.length ? T.mob : T.map); greet(fresh.length ? 1900 + fresh.length * 420 : pos[who] > was ? 1900 : 600) }
+  if (!quiet) { if (fresh.length || pl.seen && !D.owed(st.s).length) say(fresh.length ? T.mob : T.map); greet(fresh.length ? 1900 + fresh.length * 420 : pos[who] > was ? 1900 : 600) }
 }
 function landView(n, quiet) {
   view = 'land'; land = n; const S = STAGES[n], next = nextOf(st)
@@ -451,13 +465,14 @@ const known = id => id ? canAsk(id) : [...LESSONS.filter(l => done(l.id)).flatMa
 const foeAt = id => { const l = /^[mp]\d/.test(id) ? null : id?.split('-')[0], n = l ? order.indexOf(l) : -1; return n < 0 ? (id?.length ?? 0) + new Date().getDate() & 7 : Math.max(0, MOBS.findIndex(m => m.gate >= n)) }
 function planNow() {
   if (st.s.plan?.day !== today()) { const p = D.plan(st.s, { pawn:done('pawn'), review:D.pick(st.s, known) }); st.save(s => { s.plan = p }) }
+  const q = st.s.plan; if (q.owe || q.done.length >= q.q.length && !st.s.gw[q.day]) st.save(s => { s.gw[q.day] = 1; delete s.plan.owe }) // 두 기기에서 나누어 해냈어도 선물이 온다
   return st.s.plan
 }
 const dayOf = () => st.s.days[today()] ?? {}
 function check() { // 방금 끝낸 것이 오늘의 모험에 들어 있으면 알려 준다
   const p = planNow(), d = dayOf(), got = p.q.filter(k => D.met(k, d) && !p.done.includes(k)); if (!got.length) return
   const first = !p.done.length, all = p.done.length + got.length >= p.q.length
-  st.save(s => { s.plan.done.push(...got); if (all) s.plan.owe++ })
+  st.save(s => { s.plan.done.push(...got); if (all) s.gw[p.day] = 1 })
   const c = D.chain(st.s.days)
   toast(all ? '오늘의 모험을 모두 해냈어요!' : first ? '오늘의 별이 켜졌어요!' : `오늘의 모험 ${p.done.length}/${p.q.length}`, all ? '지도에 선물이 와 있어요.' : first ? c.run > 1 ? `${c.run}일째 이어지고 있어요.` : '오늘도 체스를 연습했어요.' : '하나 더 해냈어요.')
 }
@@ -513,13 +528,13 @@ let greeting = 0
 async function greet(wait) {
   const my = ++greeting, on = () => my === greeting && view === 'map' && !$('ask').open
   await new Promise(r => setTimeout(r, wait)); if (!on()) return
-  while (st.s.plan.owe > 0) { if (!await giftView() || !on()) return }
+  while (D.owed(st.s).length) { if (!await giftView() || !on()) return }
   for (const ym of D.months(st.s.days)) if (!st.s.mon[ym]) { await monthView(ym); if (!on()) return }
   if (!st.s.plan.seen) dayView()
 }
 function giftView() {
   const d = $('ask'), id = G.draw(st.s); let open = false
-  const pay = () => st.save(s => { s.plan.owe--; if (id) s.gifts[id] = Date.now() })
+  const pay = () => st.save(s => { s.gd[D.owed(s)[0]] = Date.now(); if (id) s.gifts[id] = Date.now() })
   if (!id) { pay(); return Promise.resolve(true) } // 모두 모았으면 조용히 지나간다
   d.className = 'gv'; d.innerHTML = `<h2>선물이 왔어요!</h2><button type="button" class="box shut" data-open aria-label="선물 열기">${G.pic(id)}<b>?</b></button><p>눌러서 열어 보세요.</p>`
   d.onclick = e => {
@@ -545,7 +560,7 @@ function book(quiet) {
   const y = scrollY; view = 'book'; sess = null; planNow(); const t = today(), now = t.slice(0, 7); if (!quiet || !bookMonth) bookMonth = now
   const S = st.s, c = D.chain(S.days), ym = bookMonth, [Y, M] = ym.split('-').map(Number), size = new Date(Y, M, 0).getDate(), lead = (new Date(Y, M - 1, 1).getDay() + 6) % 7, first = Object.keys(S.days).sort()[0]?.slice(0, 7) ?? now
   const move = n => { const v = today(new Date(Y, M - 1 + n, 1)).slice(0, 7); return v >= first && v <= now ? `<button type="button" class="btn small" data-mon="${v}">${n < 0 ? '지난달' : '다음 달'}</button>` : '' }
-  const cnt = D.monthCount(S.days, now), have = D.months(S.days), nm = +now.slice(5), soon = now < D.MONTH_FROM, top = LADDER.findLastIndex(id => S.vs[id]?.w) + 1, me = folk.s[who], kept = read(KEPT), late = c.total >= 5 && (!kept || D.next(kept, 30) < t)
+  const cnt = D.monthCount(S.days, now), have = D.months(S.days), nm = +now.slice(5), soon = now < D.MONTH_FROM, top = LADDER.findLastIndex(id => S.vs[id]?.w) + 1, me = folk.s[who], kept = read(KEPT), late = st.where !== 'account' && c.total >= 5 && (!kept || D.next(kept, 30) < t)
   const pickRow = (k, base) => { const on = S.use[k === 't' ? 'toy' : 'board'] || k, l = G.ALL.filter(id => id[0] === k); return `<button type="button" class="it" data-use="${k}" aria-pressed="${on === k}">${base}<small>처음 모습</small></button>${l.map(id => S.gifts[id] ? `<button type="button" class="it" data-use="${id}" aria-pressed="${on === id}">${G.pic(id)}<small>${G.nameOf(id).replace(' 체스판', '')}</small></button>` : `<div class="it no">${G.pic(id)}<small>?</small></div>`).join('')}` }
   page(`<div class="bar"><button type="button" class="btn" data-go="map">지도로</button><div class="lv"><h1>${esc(me.name)}의 모험 기록장</h1></div><button type="button" class="btn small" data-edit="${who}"><span class="wide">이름과 말 바꾸기</span><span class="slim">이름</span></button><div class="snds">${soundBtns()}</div></div>
     <div class="book"><section><div class="hd"><h2>${Y}년 ${M}월</h2><div class="row">${move(-1)}${move(1)}</div></div><div class="cal">${WD.map(w => `<b>${w}</b>`).join('')}${'<u></u>'.repeat(lead)}${Array.from({ length:size }, (_, i) => { const k = `${ym}-${String(i + 1).padStart(2, '0')}`; return `<div class="${k === t ? 'now' : ''}" aria-label="${i + 1}일">${spot(k, c) || i + 1}</div>` }).join('')}</div><p class="how">쉼표는 못 한 날을 지켜 줘요. 두 개까지 모이고, 별 다섯 개마다 하나씩 다시 차요.</p></section>
@@ -555,7 +570,7 @@ function book(quiet) {
     <section class="w2"><h2>물리친 몬스터 ${MOBS.filter(beaten).length}/${MOBS.length}</h2><div class="shelf">${MOBS.map((m, i) => `<div class="it ${beaten(m) ? '' : 'no'}">${face(i)}<small>${beaten(m) ? m.name : '?'}</small></div>`).join('')}</div></section>
     <section class="w2"><h2>모은 장난감 무기</h2><p>고른 무기를 내 말이 모두 들어요.</p><div class="shelf">${pickRow('t', piece('w', 'n'))}</div></section>
     <section class="w2"><h2>모은 체스판 색</h2><div class="shelf">${pickRow('b', `<i class="bdpic" style="--l:${G.PLAIN.lt};--d:${G.PLAIN.dk}"></i>`)}</div></section>
-    <section class="w2 keepbox ${late ? 'late' : ''}"><div><h2>어른께</h2><p>모든 기록은 이 기기에만 있어요. 사이트 데이터를 지우면 함께 사라지니, 한 달에 한 번 코드를 복사해 보관해 주세요.${kept ? ` 마지막 보관: ${+kept.slice(5, 7)}월 ${+kept.slice(8)}일` : ''}</p></div><button type="button" class="btn ${late ? 'main' : ''}" data-carry>기록 보관하기, 옮기기</button></section></div><p class="foot">목소리는 컴퓨터로 만든 음성이에요.</p>`)
+    <section class="w2 keepbox ${late ? 'late' : ''}"><div><h2>어른께</h2><p>${st.where === 'account' ? '기록은 서버에 저장돼요. 같은 계정으로 이 주소를 열면 어느 기기에서나 이어져요.' : CLOUD ? '지금은 서버에 닿지 않아 이 기기에만 저장하고 있어요. 다시 이어지면 서버로 보내요.' : '모든 기록은 이 기기에만 있어요. 사이트 데이터를 지우면 함께 사라지니, 한 달에 한 번 코드를 복사해 보관해 주세요.'}${kept ? ` 마지막 보관: ${+kept.slice(5, 7)}월 ${+kept.slice(8)}일` : ''}</p></div><button type="button" class="btn ${late ? 'main' : ''}" data-carry>기록 보관하기, 옮기기</button></section></div><p class="foot">목소리는 컴퓨터로 만든 음성이에요.</p>`)
   if (quiet !== true) { scrollTo(0, 0); say(T.day.book) } else scrollTo(0, y)
 }
 
