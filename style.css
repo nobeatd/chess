@@ -232,7 +232,7 @@ dialog{padding:16px;border-radius:20px;max-height:94dvh;overflow:auto}dialog h2{
 /* 오늘의 모험, 선물, 기록장 */
 .star1{display:inline-block;width:36px;height:36px;flex:none;background:url(art/toys.webp) 40.55% 1%/284px 79px no-repeat}.star1.off{filter:grayscale(1) opacity(.3)}
 .rest1{display:inline-grid;place-items:center;height:36px;font:400 14px Jua,sans-serif;color:#0b4f86}
-.toypic{display:block;aspect-ratio:288/480;background:url(art/toys.webp) 0 0/600% 100% no-repeat}.monpic{display:block;aspect-ratio:1;background:url(art/monthly.webp) 0 0/1200% 100% no-repeat}
+.toypic{display:block;aspect-ratio:288/480;background:url(art/toys.webp) 0 0/600% 100% no-repeat}.toypic.t2{background-image:url(art/toys2.webp);background-size:1200% 100%}.monpic{display:block;aspect-ratio:1;background:url(art/monthly.webp) 0 0/1200% 100% no-repeat}
 .bdpic{display:block;aspect-ratio:1;border:3px solid var(--ink);border-radius:10px;background:conic-gradient(var(--d) 25%,var(--l) 0 50%,var(--d) 0 75%,var(--l) 0) 0 0/50% 50%}
 .modes .dayb{background:var(--sun)}.modes .dayb .star1{margin:4px 2px 4px 4px;width:40px;height:40px;background-size:316px 88px}.dayb.new{animation:glow 1.4s infinite alternate}
 .gb{height:20px;border:3px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden}.gb i{display:block;height:100%;background:var(--hot)}

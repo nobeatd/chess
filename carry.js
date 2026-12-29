@@ -16,7 +16,7 @@ const pick = (g, ks) => Object.fromEntries(ks.filter(k => typeof g[k] === 'numbe
 const log = l => Array.isArray(l) ? l.filter(g => obj(g) && num(g.at) && /^(first|vs|duel|pw)$/.test(g.k) && /^[wbd]$/.test(g.r)).slice(-40).map(g => ({ ...pick(g, ['at','lv']), k:g.k, r:g.r, ...(/^[wb]$/.test(g.me) && { me:g.me }), ...(/^[ab]$/.test(g.white) && { white:g.white }), m:String(g.m ?? '').replace(/[^\w+#=\- ]/g, '').slice(0, 4000) })) : []
 const ids = (l, re, n) => Array.isArray(l) ? l.filter(x => typeof x === 'string' && re.test(x)).slice(0, n) : []
 const plan = p => { if (!obj(p) || !/^\d{4}-\d\d-\d\d$/.test(p.day)) return null; const q = ids(p.q, /^(r|n|n2|g)$/, 3); return { day:p.day, q, r:ids(p.r, /^[\w-]{2,24}$/, 2), done:ids(p.done, /^(r|n|n2|g)$/, 3), owe:Math.min(9, Math.max(0, num(p.owe))), seen:num(p.seen) } }
-const use = u => obj(u) ? { toy:/^t\d$/.test(u.toy) ? u.toy : '', board:/^b\d$/.test(u.board) ? u.board : '', at:num(u.at) } : {}
+const use = u => obj(u) ? { toy:/^t\d\d?$/.test(u.toy) ? u.toy : '', board:/^b\d\d?$/.test(u.board) ? u.board : '', at:num(u.at) } : {}
 // 붙여 넣은 글은 정해진 모양의 값만 골라 쓴다
 const one = s => !obj(s) ? null : { lessons:map(s.lessons, v => ({ score:num(v?.score), on:num(v?.on) })), tests:nums(s.tests), games:num(s.games), won:num(s.won), first:s.first === true, game:san(s.game), at:num(s.at), vs:map(s.vs, nums), vsGame:game(s.vsGame), pz:nums(s.pz), skip:nums(s.skip), miss:map(s.miss, nums), log:log(s.log), days:map(s.days, nums), pw:map(s.pw, nums), plan:plan(s.plan), gifts:nums(s.gifts), mon:nums(s.mon), use:use(s.use) }
 const man = p => obj(p) && /^[kqrbnp]$/.test(p.p) && typeof p.name === 'string' && p.name.trim() ? { name:p.name.trim().slice(0, 8), p:p.p, at:num(p.at) } : null
