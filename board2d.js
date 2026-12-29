@@ -2,6 +2,7 @@
 import { piece, NAME } from './pieces.js'
 const F = 'abcdefgh'
 export class Board {
+  skin(lt, dk) { this.el.style.setProperty('--lt', lt); this.el.style.setProperty('--dk', dk) }
   constructor(host, on = {}) {
     this.on = on; this.men = []; this.pos = {}
     host.innerHTML = '<div class="board"><div class="sqs"></div><div class="men"></div><svg class="arr" viewBox="0 0 8 8" aria-hidden="true"></svg></div>'
