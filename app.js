@@ -469,9 +469,9 @@ function match(o) {
   const alive = () => view === 'play' && match.token === mine, myTurn = () => !solo || g.turn() === o.me
   lean(.12); board.flip?.(spin)
   const who2 = c => solo ? c === o.me ? '내가' : '컴퓨터가' : josa(esc(o.names[c]), '이', '가')
-  function draw(note = '') {
+  function draw(note = '', snap) { // snap: 앞 대국의 말을 치우고 새로 놓는다
     const h = g.history({ verbose:true }), l = h.at(-1), end = ending(), over = !!end, t = g.turn(); let more = []
-    board.clear(); board.set(g.fen()); if (l) board.cls('last', [l.from, l.to]); if (g.isCheck()) { board.cls('chk', [kingSq(g)]); board.shake?.(kingSq(g)) }
+    board.clear(); board.set(g.fen(), snap); if (l) board.cls('last', [l.from, l.to]); if (g.isCheck()) { board.cls('chk', [kingSq(g)]); board.shake?.(kingSq(g)) }
     const got = c => h.filter(m => m.captured && m.color === c).map(m => m.captured).sort((a, b) => E.VAL[b] - E.VAL[a]).map(x => piece(c === 'w' ? 'b' : 'w', x)).join('')
     let head = solo ? myTurn() ? T.yourTurn : T.thinking : `${esc(o.names[t])} 차례예요`, text = note, speak = note, tune
     if (g.isCheck() && !over && myTurn()) { if (solo) head = T.check; text = `${note} ${solo ? '' : '체크예요!'} 체크하는 말을 잡거나, 막거나, 킹이 피하면 돼요.`; speak = [note, T.check] }
@@ -490,7 +490,7 @@ function match(o) {
     if (phone.matches) $('panel').scrollTop = 0
     if (!told) { told = true; speak = h.length ? over ? speak : T.gameOn : o.hello }
     settled().then(() => { if (alive() && g.history().length === h.length) { if (tune) sfx(tune); if (speak?.length) say(speak) } })
-    $('undo').onclick = () => { do { g.undo(); past.pop() } while (!myTurn() && g.history().length); o.save(g.history()); draw() }
+    $('undo').onclick = () => { let up = false; do { up = !!g.undo().promotion || up; past.pop() } while (!myTurn() && g.history().length); o.save(g.history()); draw('', up) }
     $('panel').querySelectorAll('[data-more]').forEach(b => { b.onclick = () => more[b.dataset.more].go() })
     if ($('spin')) $('spin').onclick = () => { spin = !spin; board.flip(spin) }
     if ($('new')) $('new').onclick = async () => { if (over || await ask('지금 대국을 지우고 새로 시작할까요?', '새로 시작', '계속 두기')) { o.save(null); o.again() } }
@@ -502,7 +502,7 @@ function match(o) {
     }, 450) })
   }
   moveFn = async (a, b) => { const p = o.moves ? can(a).find(m => m.to === b)?.promotion : await promotion(g, a, b); if (p === null || !alive()) return; const m = g.move({ from:a, to:b, promotion:p }); past.push(g.fen()); if (!ending()) o.save(g.history()); draw(m.captured ? T.got[m.captured] : '') }
-  tapFn = null; draw()
+  tapFn = null; draw('', true)
 }
 function game() { // 1단계 마지막의 첫 대국
   backTo = () => landView(1)
