@@ -131,9 +131,10 @@ export function portraits() {
   r.dispose(); r.forceContextLoss()
 }
 // 장난감 무기: 그림을 카드로 세우고, 휘두르는 방향은 그대로 둔 채 넓은 면이 늘 카메라를 보게 돌린다
-export function weapon(t) {
+// own: 선물로 받은 무기의 번호. 없으면 말마다 정해진 무기를 든다
+export function weapon(t, own) {
   if (!toys) { toys = new T.TextureLoader().load(new URL('./art/toys.webp', import.meta.url).href); toys.colorSpace = T.SRGBColorSpace; toys.anisotropy = 4 }
-  const i = 'pnbrqk'.indexOf(t), H = TOY[t], w = H * .6, geo = new T.PlaneGeometry(w, H).translate(0, H * .5 - H * .14, 0), uv = geo.attributes.uv
+  const i = own ?? 'pnbrqk'.indexOf(t), H = TOY[t], w = H * .6, geo = new T.PlaneGeometry(w, H).translate(0, H * .5 - H * .14, 0), uv = geo.attributes.uv
   for (let k = 0; k < 4; k++) uv.setX(k, (i + uv.getX(k)) / 6)
   const g = new T.Group(), c = new T.Mesh(geo, new T.MeshBasicMaterial({ map:toys, transparent:true, alphaTest:.35, side:T.DoubleSide })); c.castShadow = true; g.add(c)
   const q = new T.Quaternion(), y = new T.Vector3(), z = new T.Vector3(), x = new T.Vector3(), M = new T.Matrix4()

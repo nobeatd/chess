@@ -1,4 +1,4 @@
-// 여행 지도: 6단계 길과 두 사람의 위치
+// 여행 지도: 6단계 길과 내 위치
 import { STAGES, LESSONS } from './lessons.js'
 export const order = ['board','lines','knight','pawn','t0','capture','value','check','mate','draw','special','t1','game', ...LESSONS.filter(l => l.stage > 1).map(l => l.id)]
 export const stageOf = id => !id ? 5 : id === 't0' ? 0 : id === 't1' || id === 'game' ? 1 : LESSONS.find(l => l.id === id)?.stage ?? 2
@@ -22,7 +22,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)
 export function mapHTML({ pics, people, pos, who, now, done, mobs }) {
   const cur = pos[who], dots = stops.map((s, i) => { const [x, y] = at(s); return `<circle cx="${x}" cy="${y}" r="${i === cur ? 11 : 7}" fill="${i < cur ? '#2fc25b' : i === cur ? '#ff7a1a' : '#fff'}" stroke-width="3.500"/>` }).join('')
   const lands = STAGES.map((s, i) => `<button type="button" class="land ${i === now ? 'now' : ''} ${s.ready ? '' : 'soon'}" data-land="${i}" style="left:${SPOT[i][0]}%;top:${SPOT[i][1]}%"><b>${i}단계 ${s.land}</b><small>${done[i] ? done[i] : i === now ? '지금 여기예요' : s.ready ? '다음에 갈 곳' : '준비 중'}</small></button>`).join('')
-  const men = ['a','b'].map(k => { const [x, y] = at(stops[pos[k]] ?? line.length); return `<div class="me ${k === who ? 'on' : ''} m${k}" data-me="${k}" style="left:${x / 10}%;top:${y / 7}%"><img src="${pics['w' + people[k].p] ?? ''}" alt=""><span>${esc(people[k].name)}</span></div>` }).join('')
+  const men = [who].map(k => { const [x, y] = at(stops[pos[k]] ?? line.length); return `<div class="me ${k === who ? 'on' : ''} m${k}" data-me="${k}" style="left:${x / 10}%;top:${y / 7}%"><img src="${pics['w' + people[k].p] ?? ''}" alt=""><span>${esc(people[k].name)}</span></div>` }).join('')
   return `<div class="mapbox"><div class="world"><div class="map"><img class="land-art" src="art/map.jpg" alt="" draggable="false"><svg viewBox="0 0 1000 700" aria-hidden="true"><g stroke="#17130f" stroke-width="4.500" stroke-linejoin="round" stroke-linecap="round">${dots}</g></svg>${mobs}${lands}${men}</div></div></div>`
 }
 // 지난번 자리에서 새 자리까지 길을 따라 걸어간다

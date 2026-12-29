@@ -134,7 +134,7 @@ export class Board {
   // 공격: 장난감 무기를 들고 달려가 말마다 자기 방식으로 한 방에 상대를 없앤다. 모두 2초 남짓
   async attack(m, v, s) {
     const o = m.o, e = v.o, tx = e.position.x, tz = e.position.z, t = m.c.toLowerCase(), D0 = Math.hypot(tx - o.position.x, tz - o.position.z) || 1, dx = (tx - o.position.x) / D0, dz = (tz - o.position.z) / D0, X0 = tx - dx * .86, Z0 = tz - dz * .86
-    const sx = o.position.x, sy = o.position.y, sz = o.position.z, A = weapon(t), yaw = Math.atan2(dx, dz), wind = -.75, big = k => A.scale.setScalar(Math.max(.01, Math.min(1, k)))
+    const sx = o.position.x, sy = o.position.y, sz = o.position.z, A = weapon(t, this.mine && (m.c < 'a') === (this.mine === 'w') ? this.arm : null), yaw = Math.atan2(dx, dz), wind = -.75, big = k => A.scale.setScalar(Math.max(.01, Math.min(1, k)))
     m.busy = true; this.dying.add(e); this.held.add(A); o.add(A); A.rotation.set(-.2, yaw, 0, 'YXZ'); const side = Math.cos(yaw) * this.dir < 0 ? -1 : 1; const grip = k => { const w = (.36 - .28 * k) * side, f = .3 * k; A.position.set(Math.cos(yaw) * w + dx * f, o.h * (.4 + .3 * k), -Math.sin(yaw) * w + dz * f) }; grip(0); big(0); sfx('unsheathe'); this.tween(.2, k => big(out(k)))
     // 다가가기
     if (t === 'n') { sfx('neigh'); sfx('jump'); await this.run(.5, k => { o.position.set(sx + (X0 - sx) * k, sy * (1 - k) + Math.sin(k * Math.PI) * 1.200, sz + (Z0 - sz) * k); this.lean(o, dx, dz, Math.sin(k * Math.PI * 2) * -.25) }) }
@@ -216,6 +216,7 @@ export class Board {
     }
     this.draw()
   }
+  skin(lt, dk) { for (const s in this.sq) { const q = this.sq[s]; q.base = (F.indexOf(s[0]) + +s[1]) % 2 ? dk : lt; q.m.material.color.set(q.base) } this.draw() } // 체스판 색
   clear() { this.c = {}; this.cls('star'); this.cls('sel'); if (this.sel) this.select(null); this.dots([]); this.arrows([]) }
   arrows(list = []) {
     this.arr.clear()
