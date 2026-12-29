@@ -267,3 +267,4 @@ body[data-scene=plain] #home>p.foot{color:var(--ink)}
 @media (max-width:600px) and (orientation:portrait){.full .modes .dayb{grid-column:1/-1;justify-content:center}}
 @media (max-width:600px),(max-height:480px) and (orientation:landscape){#home:not(.full) .bar:has(~.book){grid-template-columns:auto minmax(0,1fr) auto auto}#home>.bar:has(~.book) h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media (max-height:480px) and (orientation:landscape){.full .modes{grid-template-columns:1.4fr 1.2fr 1fr 1fr;max-width:none}.modes b,.modes small{white-space:nowrap}.full .modes .btn{padding-inline:6px}.box{width:130px;height:130px;margin-bottom:8px}.box .toypic{height:112px}.box .monpic{width:116px}.box .bdpic{width:92px}.box.shut b{font-size:60px}dialog.gv{padding-block:10px}.gv .row{margin-top:8px}.rvm{display:none}}
+.card0{max-width:520px;margin:0 auto;background:var(--bg);border:var(--pen);border-radius:26px;padding:20px 22px}.card0 p{margin-bottom:14px}

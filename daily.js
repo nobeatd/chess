@@ -31,8 +31,9 @@ export const months = days => [...new Set(Object.keys(days).map(k => k.slice(0, 
 // 오늘의 계획. 하루가 시작될 때 한 번 정하고 그날은 바꾸지 않는다
 export function plan(s, { pawn, review }) {
   const t = today(); if (s.plan?.day === t) return s.plan
-  return { day:t, q:[...(review.length ? ['r'] : []), 'n', pawn ? 'g' : 'n2'], r:review, done:[], owe:s.plan?.owe ?? 0, seen:0 }
+  return { day:t, q:[...(review.length ? ['r'] : []), 'n', pawn ? 'g' : 'n2'], r:review, done:[], seen:0 }
 }
+export const owed = s => Object.keys(s.gw).filter(d => !s.gd[d]).sort() // 아직 열지 않은 선물의 날짜. 두 기기에서 써도 하루에 하나다
 // 다시 풀 문제 고르기: 전에 틀린 것, 오늘 틀린 것, 이긴 지 이레가 넘은 것, 그다음은 배운 것 중에서
 export function pick(s, known, n = 2, rnd = Math.random) {
   const start = new Date(); start.setHours(0, 0, 0, 0); const old = start.getTime(), week = Date.now() - 7 * 864e5
